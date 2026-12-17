@@ -4,6 +4,10 @@ Web-App (PWA) zum Üben des kognitiven Teils (KFF) des MedAT, optimiert fürs iP
 
 ## Stand
 
+**KFF komplett:** Gesamtsimulation in der Reihenfolge des Testtags (Figuren → Ausweise einprägen → Zahlenfolgen → Wortflüssigkeit → Fragen zu den Ausweisen → Implikationen), 75 Aufgaben in 88 Minuten, mit Gesamtauswertung.
+
+**Zeit pro Aufgabe:** Stoppuhr im Übungsmodus, Zeit je Aufgabe in Simulation und Auswertung, Vergleich mit dem Richtwert (Gesamtzeit ÷ Aufgaben), Ø-Zeit auf der Detailseite.
+
 Alle fünf KFF-Untertests, jeweils mit Übungsmodus (sofortige Rückmeldung und Erklärung) und Simulation (Zeitlimit, Auswertung, Nachbesprechung). Alle Aufgaben werden automatisch erzeugt.
 
 | Untertest | Simulation | Besonderheiten |
@@ -46,6 +50,9 @@ Dann `http://localhost:8000` öffnen. Am iPhone: in Safari öffnen → Teilen �
 | `js/zahlenfolgen.js` | Generator Zahlenfolgen |
 | `js/wortfluessigkeit.js` | Wortliste und Generator Wortflüssigkeit |
 | `js/implikationen.js` | Generator und Logikprüfung Implikationen |
+| `js/kff-sim.js` | KFF-Gesamtsimulation |
+| `js/wort-alternativen.js` | erzeugte Liste von Anagrammen (Wörterbuch-Prüfung) |
+| `tools/check-anagrams.mjs` | prüft die Wortliste gegen das Wörterbuch de_DE |
 | `js/app.js` | Übersicht und Navigation |
 | `sw.js`, `manifest.webmanifest` | Offline-Fähigkeit, Installation |
 | `tools/build-preview.mjs` | baut eine einzelne HTML-Datei zur Vorschau |

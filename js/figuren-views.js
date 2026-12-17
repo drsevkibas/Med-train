@@ -8,6 +8,7 @@
   const SIM_COUNT = 15;
   const SIM_SECONDS = 20 * 60;
   const SIM_MIX = [3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 5, 6, 6, 6, 6];
+  const TARGET = SIM_SECONDS / SIM_COUNT; // Richtwert pro Aufgabe (80 s)
 
   const ICON = {
     back: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
@@ -165,10 +166,12 @@
       hint.className = "board-hint" + (tone ? " is-" + tone : "");
     }
 
+    let startedAt = Date.now(), elapsed = 0, clock = null;
     function updateMeta() {
-      $("#meta").innerHTML = session.done
-        ? '<span class="pill">' + session.correct + "/" + session.done + " richtig</span>"
-        : "";
+      const e = answered ? elapsed : (Date.now() - startedAt) / 1000;
+      $("#meta").innerHTML =
+        '<span class="stopwatch' + (e > TARGET ? " is-slow" : "") + '" title="Zeit für diese Aufgabe">' + fmtTime(e) + "</span>" +
+        (session.done ? '<span class="pill">' + session.correct + "/" + session.done + "</span>" : "");
     }
 
     function updateSeg() {
@@ -199,6 +202,9 @@
       fb.className = "feedback";
       setHint(HINT_DEFAULT);
       updateSeg();
+      startedAt = Date.now();
+      clearInterval(clock);
+      clock = setInterval(() => { if (!answered) updateMeta(); }, 250);
       updateMeta();
     }
 
@@ -206,9 +212,11 @@
       if (answered) return;
       answered = true;
       const ok = i === task.correct;
+      elapsed = (Date.now() - startedAt) / 1000;
+      clearInterval(clock);
       session.done++;
       if (ok) session.correct++;
-      MT.stats.record("figuren", ok);
+      MT.stats.record("figuren", ok, elapsed);
       markOptions(root, task, i);
       const fb = $("#feedback");
       fb.hidden = false;
@@ -217,6 +225,7 @@
         "<strong>" + (ok ? "Richtig." : "Leider falsch.") + "</strong> " +
         "Lösung: " + correctText(task) + "." +
         '<p class="angle-hint">' + angleHint(task) + "</p>" +
+        MT.quiz.timeNote(elapsed, TARGET) +
         (board.isComplete() ? "" : '<button type="button" class="link-btn" data-act="solve">Zusammensetzen ansehen</button>');
       updateMeta();
     }
@@ -269,7 +278,7 @@
     });
 
     newTask();
-    return { destroy() { if (board) board.destroy(); } };
+    return { destroy() { clearInterval(clock); if (board) board.destroy(); } };
   }
 
   /* ===================== Simulation ===================== */
@@ -278,9 +287,13 @@
     return Math.floor(sec / 60) + ":" + String(sec % 60).padStart(2, "0");
   }
 
-  function simulation(root, app) {
+  function simulation(root, app, opts) {
+    opts = opts || {};
     const tasks = SIM_MIX.slice(0, SIM_COUNT).sort(() => Math.random() - 0.5).map((n) => T().makeTask(n));
     const answers = new Array(SIM_COUNT).fill(null);
+    const times = new Array(SIM_COUNT).fill(0);
+    let enteredAt = Date.now();
+    let onBack = null;
     const startedAt = Date.now();
     const endAt = startedAt + SIM_SECONDS * 1000;
     let idx = 0;
@@ -293,10 +306,16 @@
       return (endAt - Date.now()) / 1000;
     }
 
+    function leaveTask() {
+      times[idx] += (Date.now() - enteredAt) / 1000;
+      enteredAt = Date.now();
+    }
+
     function renderTask() {
       const task = tasks[idx];
+      enteredAt = Date.now();
       root.innerHTML =
-        topbar("Simulation · wie im Test", "Aufgabe " + (idx + 1) + " von " + SIM_COUNT,
+        topbar(opts.eyebrow || "Simulation · wie im Test", "Aufgabe " + (idx + 1) + " von " + SIM_COUNT,
           '<span class="timer" id="timer">' + fmtTime(remaining()) + "</span>") +
         '<main class="screen">' +
         '<nav class="dots" aria-label="Aufgaben">' +
@@ -305,6 +324,8 @@
           '" data-goto="' + i + '" aria-label="Aufgabe ' + (i + 1) + (answers[i] != null ? ", beantwortet" : "") + '">' + (i + 1) + "</button>"
         ).join("") +
         "</nav>" +
+        '<p class="task-clock">Diese Aufgabe: <strong id="taskclock">' + fmtTime(times[idx]) + "</strong>" +
+        '<span class="muted"> · Richtwert ' + MT.quiz.fmtShort(TARGET) + "</span></p>" +
         '<section class="board-card is-static"><div class="board-wrap" id="board"></div>' +
         '<p class="board-hint">Wie in der Prüfung: Die Teile lassen sich hier nicht bewegen.</p></section>' +
         '<section class="question"><h2>Welche Figur ergeben die Teile?</h2><div class="options" id="options"></div></section>' +
@@ -338,6 +359,12 @@
         t.textContent = fmtTime(left);
         t.classList.toggle("is-low", left < 120);
       }
+      const tc = root.querySelector("#taskclock");
+      if (tc) {
+        const t2 = times[idx] + (Date.now() - enteredAt) / 1000;
+        tc.textContent = fmtTime(t2);
+        tc.classList.toggle("is-slow", t2 > TARGET);
+      }
       if (left <= 0) finish(true);
     }
 
@@ -358,15 +385,29 @@
       if (finished) return;
       finished = true;
       clearInterval(timer);
+      leaveTask();
       let score = 0;
       tasks.forEach((t, i) => {
         const ok = answers[i] === t.correct;
         if (ok) score++;
-        MT.stats.record("figuren", ok);
+        MT.stats.record("figuren", ok, times[i] || null);
       });
       MT.stats.recordSim("figuren", score);
       const used = Math.min(SIM_SECONDS, (Date.now() - startedAt) / 1000);
-      results({ tasks, answers, score, used, timeUp });
+      const result = { tasks, answers, times, score, total: SIM_COUNT, used, seconds: SIM_SECONDS, timeUp, title: "Figuren zusammensetzen" };
+      root.removeEventListener("click", onClick);
+      if (board) { board.destroy(); board = null; }
+      if (opts.onDone) {
+        opts.onDone(result, {
+          showResults(newRoot, back) {
+            root = newRoot;
+            onBack = back;
+            results(result);
+          },
+        });
+        return;
+      }
+      results(result);
     }
 
     function onClick(e) {
@@ -378,12 +419,15 @@
         answers[idx] = answers[idx] === i ? null : i;
         markChosen();
       } else if (btn.hasAttribute("data-goto")) {
+        leaveTask();
         idx = Number(btn.getAttribute("data-goto"));
         renderTask();
       } else if (act === "prev" && idx > 0) {
+        leaveTask();
         idx--;
         renderTask();
       } else if (act === "next" && idx < SIM_COUNT - 1) {
+        leaveTask();
         idx++;
         renderTask();
       } else if (act === "submit") {
@@ -399,6 +443,11 @@
       root.removeEventListener("click", onClick);
       if (board) { board.destroy(); board = null; }
       const pct = Math.round((r.score / SIM_COUNT) * 100);
+      const worked = r.times.filter((t) => t > 0);
+      const avg = worked.length ? worked.reduce((a, b) => a + b, 0) / worked.length : 0;
+      let slowest = 0;
+      r.times.forEach((t, i) => { if (t > r.times[slowest]) slowest = i; });
+      const fs = MT.quiz.fmtShort;
       root.innerHTML =
         topbar("Simulation · Auswertung", "Figuren zusammensetzen", "") +
         '<main class="screen">' +
@@ -406,6 +455,11 @@
         '<div class="result-score"><span class="big">' + r.score + "</span><span>von " + SIM_COUNT + "</span></div>" +
         "<div><p class=\"result-line\">" + pct + " % richtig</p>" +
         '<p class="muted">' + (r.timeUp ? "Zeit abgelaufen. " : "") + "Benötigte Zeit: " + fmtTime(r.used) + " von 20:00</p></div>" +
+        "</section>" +
+        '<section class="time-summary">' +
+        '<div><span class="ts-val">' + fs(avg) + '</span><span class="ts-label">Ø pro Aufgabe</span></div>' +
+        '<div><span class="ts-val">' + fs(TARGET) + '</span><span class="ts-label">Richtwert</span></div>' +
+        '<div><span class="ts-val">' + fs(r.times[slowest]) + '</span><span class="ts-label">längste (Nr. ' + (slowest + 1) + ")</span></div>" +
         "</section>" +
         '<h2 class="section-title">Aufgaben ansehen</h2>' +
         '<p class="muted small">Tippe eine Aufgabe an. In der Ansicht kannst du die Teile bewegen und die Lösung ansehen.</p>' +
@@ -416,17 +470,21 @@
           const label = state === "ok" ? "richtig" : state === "bad" ? "falsch" : "offen";
           return '<button type="button" class="result-tile is-' + state + '" data-review="' + i + '">' +
             '<span class="num">' + (i + 1) + "</span>" + shapeSvg(t.key) +
-            '<span class="state">' + label + "</span></button>";
+            '<span class="state">' + label + "</span>" +
+            '<span class="t' + (r.times[i] > TARGET ? " is-slow" : "") + '">' + fs(r.times[i]) + "</span></button>";
         }).join("") +
         "</div>" +
-        '<div class="sim-nav"><button class="btn" type="button" data-act="home">Zur Übersicht</button>' +
-        '<button class="btn primary" type="button" data-act="again">Neue Simulation</button></div>' +
+        (onBack
+          ? '<button class="btn primary wide" type="button" data-act="back-total">Zur Gesamtauswertung</button>'
+          : '<div class="sim-nav"><button class="btn" type="button" data-act="home">Zur Übersicht</button>' +
+            '<button class="btn primary" type="button" data-act="again">Neue Simulation</button></div>') +
         "</main>";
 
       root.onclick = (e) => {
         const btn = e.target.closest("button");
         if (!btn) return;
         if (btn.hasAttribute("data-review")) review(r, Number(btn.getAttribute("data-review")));
+        else if (btn.getAttribute("data-act") === "back-total" || (onBack && btn.getAttribute("data-act") === "home")) onBack();
         else if (btn.getAttribute("data-act") === "home") app.go("home");
         else if (btn.getAttribute("data-act") === "again") app.go("figuren-sim");
       };
@@ -445,7 +503,8 @@
         '<section class="question"><h2>Deine Antwort</h2><div class="options" id="options"></div></section>' +
         '<div class="feedback ' + (chosen === task.correct ? "is-ok" : "is-bad") + '" role="status">' +
         "<strong>" + (chosen == null ? "Nicht beantwortet." : chosen === task.correct ? "Richtig." : "Falsch.") + "</strong> " +
-        "Lösung: " + correctText(task) + '.<p class="angle-hint">' + angleHint(task) + "</p></div>" +
+        "Lösung: " + correctText(task) + '.<p class="angle-hint">' + angleHint(task) + "</p>" +
+        MT.quiz.timeNote(r.times[i], TARGET) + "</div>" +
         '<div class="sim-nav"><button class="btn" type="button" data-act="results">Zur Auswertung</button>' +
         (i < SIM_COUNT - 1 ? '<button class="btn primary" type="button" data-act="next-review">Nächste Aufgabe</button>' : "") +
         "</div></main>";

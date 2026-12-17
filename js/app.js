@@ -81,6 +81,7 @@
     "wort-sim": (root, app) => MT.quiz.simulation(root, app, MT.wortfluessigkeit, { againRoute: "wort-sim" }),
     "impl-uebung": (root, app) => MT.quiz.practice(root, app, MT.implikationen),
     "impl-sim": (root, app) => MT.quiz.simulation(root, app, MT.implikationen, { againRoute: "impl-sim" }),
+    "kff-sim": (root, app) => MT.kffSim.view(root, app),
   };
   // Detailseiten
   const PARENT = {};
@@ -261,6 +262,12 @@
           '<span class="notice-text"><strong>Abfrage bereit</strong><span>Allergieausweise, gelernt um ' + MT.gedaechtnis.pendingTime() + " Uhr</span></span>" +
           '<span class="cell-chevron">' + ICONS.chevron + "</span></a>"
         : "") +
+      '<a class="mode is-primary kff-card" href="#kff-sim" data-go="kff-sim">' +
+      '<span class="mode-icon">' + ICONS.clock + "</span>" +
+      '<span class="mode-body"><span class="mode-title">KFF komplett simulieren</span>' +
+      '<span class="mode-note">' + MT.kffSim.TOTAL_TASKS + " Aufgaben · " + Math.floor(MT.kffSim.TOTAL_MIN / 60) + " h " + (MT.kffSim.TOTAL_MIN % 60) + " min · wie am Testtag" +
+      (MT.store.get("kff.best", null) != null ? " · Bestwert " + MT.store.get("kff.best", 0) + "/" + MT.kffSim.TOTAL_TASKS : "") + "</span></span>" +
+      '<span class="cell-chevron">' + ICONS.chevron + "</span></a>" +
       '<h2 class="section-title">Untertests</h2>' +
       '<nav class="list" aria-label="Untertests">' +
       MODULES.map((m, i) => {
@@ -308,6 +315,7 @@
       '<section class="kpi-row" aria-label="Statistik">' +
       '<div class="kpi-card"><span class="kpi-val">' + s.total + '</span><span class="kpi-label">gelöst</span></div>' +
       '<div class="kpi-card"><span class="kpi-val">' + pctText(rate(s)) + '</span><span class="kpi-label">Trefferquote</span></div>' +
+      '<div class="kpi-card"><span class="kpi-val">' + (s.avgTime == null ? "–" : MT.quiz.fmtShort(s.avgTime)) + '</span><span class="kpi-label">Ø Zeit pro Aufgabe</span></div>' +
       '<div class="kpi-card"><span class="kpi-val">' + (s.bestSim == null ? "–" : s.bestSim + "/" + m.simTotal) + '</span><span class="kpi-label">beste Simulation</span></div>' +
       "</section>" +
       '<div class="mode-list">' +

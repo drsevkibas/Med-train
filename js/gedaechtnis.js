@@ -303,19 +303,32 @@
 
     let current = null;
     render();
-    return { destroy() { if (current && current.destroy) current.destroy(); } };
+    return {
+      destroy() {
+        if (current && current.destroy) current.destroy();
+        if (active && active.destroy) active.destroy();
+        active = null;
+      },
+    };
   }
 
-  function learn(root, app, cards, minutes, count) {
+  // laufende Abfrage, damit sie beim Verlassen gestoppt wird
+  let active = null;
+
+  /** opts: { onLearned?(), eyebrow?, inPlace? } – für die KFF-Gesamtsimulation */
+  function learn(root, app, cards, minutes, count, opts) {
+    opts = opts || {};
     const endAt = Date.now() + minutes * 60 * 1000;
     let timer = null;
-    const fresh = document.createElement("div");
-    root.replaceWith(fresh);
-    fresh.className = "view";
-    root = fresh;
+    if (!opts.inPlace) {
+      const fresh = document.createElement("div");
+      root.replaceWith(fresh);
+      fresh.className = "view";
+      root = fresh;
+    }
 
     root.innerHTML =
-      topbar("Lernphase", "Allergieausweise einprägen", minutes ? '<span class="timer" id="timer">' + MT.quiz.fmtTime(minutes * 60) + "</span>" : "") +
+      topbar(opts.eyebrow || "Lernphase", "Allergieausweise einprägen", minutes ? '<span class="timer" id="timer">' + MT.quiz.fmtTime(minutes * 60) + "</span>" : "") +
       '<main class="screen">' +
       '<div class="idcard-list">' + cards.map((c) => cardHtml(c)).join("") + "</div>" +
       '<button class="btn primary wide" type="button" data-act="done">Fertig gelernt</button>' +
@@ -323,7 +336,9 @@
 
     function done() {
       clearInterval(timer);
-      afterLearn(root, app, cards, count);
+      root.onclick = null;
+      if (opts.onLearned) opts.onLearned();
+      else afterLearn(root, app, cards, count);
     }
     if (minutes) {
       timer = setInterval(() => {
@@ -372,25 +387,34 @@
     window.scrollTo(0, 0);
   }
 
-  function quiz(root, app, cards, count) {
-    const fresh = document.createElement("div");
-    fresh.className = "view";
-    root.replaceWith(fresh);
+  /** opts: { eyebrow?, onDone?, inPlace? } */
+  function quiz(root, app, cards, count, opts) {
+    opts = opts || {};
+    let target = root;
+    if (!opts.inPlace) {
+      target = document.createElement("div");
+      target.className = "view";
+      root.replaceWith(target);
+    }
     const tasks = makeQuestions(cards, count);
     const seconds = Math.round((count / 25) * 15 * 60);
-    return MT.quiz.simulation(fresh, app, QUIZ_MOD, {
+    if (active && active.destroy) active.destroy();
+    return (active = MT.quiz.simulation(target, app, QUIZ_MOD, {
       tasks,
       seconds,
-      eyebrow: "Abfrage",
+      eyebrow: opts.eyebrow || "Abfrage",
+      onDone: opts.onDone,
       againRoute: "gedaechtnis",
       resultExtra:
         '<details class="cards-details"><summary>Alle Ausweise ansehen</summary><div class="idcard-list is-compact">' +
         cards.map((c) => cardHtml(c)).join("") + "</div></details>",
-    });
+    }));
   }
 
   MT.gedaechtnis = {
     setup,
+    learn,
+    quiz,
     makeCards,
     makeQuestions,
     cardHtml,

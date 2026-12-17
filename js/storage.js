@@ -37,12 +37,18 @@
         dayCount: s.day === today() ? s.dayCount || 0 : 0,
         bestSim: s.bestSim == null ? null : s.bestSim,
         sims: s.sims || 0,
+        timeSum: s.timeSum || 0,
+        timeCount: s.timeCount || 0,
+        avgTime: s.timeCount ? s.timeSum / s.timeCount : null,
       };
     },
-    record(module, correct) {
+    record(module, correct, seconds) {
       const s = stats.load(module);
       s.total += 1;
       if (correct) s.correct += 1;
+      // Zeiten über 10 Minuten (z. B. App im Hintergrund) nicht werten
+      if (seconds > 0 && seconds < 600) { s.timeSum += seconds; s.timeCount += 1; }
+      delete s.avgTime;
       s.day = today();
       s.dayCount += 1;
       store.set("stats." + module, s);
@@ -52,6 +58,7 @@
       const s = stats.load(module);
       s.sims += 1;
       s.bestSim = s.bestSim == null ? score : Math.max(s.bestSim, score);
+      delete s.avgTime;
       store.set("stats." + module, s);
       return s;
     },

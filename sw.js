@@ -1,5 +1,5 @@
 /* Service Worker: App offline verfügbar machen. Bei Änderungen VERSION erhöhen. */
-const VERSION = "kff-v7";
+const VERSION = "kff-v8";
 const FILES = [
   "./",
   "index.html",
@@ -15,6 +15,7 @@ const FILES = [
   "js/wortfluessigkeit.js",
   "js/implikationen.js",
   "js/gedaechtnis.js",
+  "js/kff-sim.js",
   "js/app.js",
   "manifest.webmanifest",
   "icons/icon.svg",
