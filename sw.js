@@ -1,5 +1,5 @@
 /* Service Worker: App offline verfügbar machen. Bei Änderungen VERSION erhöhen. */
-const VERSION = "kff-v8";
+const VERSION = "kff-v9";
 const FILES = [
   "./",
   "index.html",

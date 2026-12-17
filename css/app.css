@@ -500,7 +500,9 @@ section.notice { display: flex; flex-direction: column; gap: 8px; color: var(--i
   background: var(--surface-2); font-size: 21px; font-weight: 700;
 }
 .big-letter { font-size: 20px; font-weight: 700; }
-.tile-tools { display: flex; gap: 8px; }
+.tile-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.anagram.is-circle { position: relative; display: block; }
+.anagram.is-circle .tile { position: absolute; margin: 0; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
 .chip-btn {
   display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px;
   border-radius: 999px; border: 0; background: var(--primary-soft); color: var(--primary);

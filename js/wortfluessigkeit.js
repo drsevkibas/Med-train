@@ -56,41 +56,89 @@
     '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h3.5c4 0 5 10 9 10H20"/><path d="M4 17h3.5c1.6 0 2.7-1.6 3.6-3.6"/>' +
     '<path d="M13 10.2c.9-1.8 2-3.2 3.5-3.2H20"/><path d="M17.5 4.5L20 7l-2.5 2.5"/><path d="M17.5 14.5L20 17l-2.5 2.5"/></svg>';
 
-  /* Buchstaben neu anordnen, mit kurzer Animation (FLIP) */
-  function reorder(box, order) {
+  const DICE_ICON =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/>' +
+    '<circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/>' +
+    '<circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/></svg>';
+
+  const reduceMotion = () => window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  /**
+   * Buchstaben neu anordnen. circle = true: im Kreis verteilt und schräg gedreht
+   * (Buchstabensalat), sonst in einer Reihe. Übergang mit kurzer Animation (FLIP).
+   */
+  function layout(box, order, circle) {
     const tiles = Array.from(box.children);
-    const before = new Map(tiles.map((t) => [t, t.getBoundingClientRect()]));
+    const before = new Map(tiles.map((t) => [t, { r: t.getBoundingClientRect(), rot: Number(t.dataset.rot || 0) }]));
     order.forEach((t) => box.append(t));
-    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduce) return;
+
+    if (circle) {
+      box.classList.add("is-circle");
+      const w = box.clientWidth;
+      const size = Math.min(w, 290, 140 + order.length * 16);
+      box.style.height = size + "px";
+      const n = order.length;
+      const tw = tiles[0].offsetWidth || 40, th = tiles[0].offsetHeight || 46;
+      const radius = size / 2 - Math.max(tw, th) / 2 - 6;
+      const start = Math.random() * Math.PI * 2;
+      order.forEach((t, k) => {
+        const a = start + (k * 2 * Math.PI) / n + (Math.random() - 0.5) * (Math.PI / n) * 0.7;
+        const rr = radius * (0.8 + Math.random() * 0.2);
+        const rot = Math.round((Math.random() - 0.5) * 80); // kreuz und quer
+        t.style.left = (w / 2 + rr * Math.cos(a) - tw / 2).toFixed(1) + "px";
+        t.style.top = (size / 2 + rr * Math.sin(a) - th / 2).toFixed(1) + "px";
+        t.style.transform = "rotate(" + rot + "deg)";
+        t.dataset.rot = rot;
+      });
+    } else {
+      box.classList.remove("is-circle");
+      box.style.height = "";
+      tiles.forEach((t) => {
+        t.style.left = t.style.top = t.style.transform = "";
+        t.dataset.rot = 0;
+      });
+    }
+
+    if (reduceMotion()) return;
     for (const t of tiles) {
-      const a = before.get(t), b = t.getBoundingClientRect();
-      const dx = a.left - b.left, dy = a.top - b.top;
-      if (!dx && !dy) continue;
-      t.animate([{ transform: "translate(" + dx + "px," + dy + "px)" }, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.2,.7,.2,1)" });
+      const a = before.get(t);
+      const b = t.getBoundingClientRect();
+      const dx = a.r.left + a.r.width / 2 - (b.left + b.width / 2);
+      const dy = a.r.top + a.r.height / 2 - (b.top + b.height / 2);
+      const rot = Number(t.dataset.rot || 0);
+      if (!dx && !dy && a.rot === rot) continue;
+      t.animate(
+        [{ transform: "translate(" + dx + "px," + dy + "px) rotate(" + a.rot + "deg)" }, { transform: "rotate(" + rot + "deg)" }],
+        { duration: 380, easing: "cubic-bezier(.2,.7,.2,1)" }
+      );
     }
   }
 
-  document.addEventListener("click", (e) => {
-    const btn = e.target.closest('[data-act="tiles-shuffle"], [data-act="tiles-reset"]');
-    if (!btn) return;
-    const card = btn.closest(".prompt-card") || document;
-    const box = card.querySelector(".anagram");
-    if (!box) return;
-    const tiles = Array.from(box.children);
-    const reset = card.querySelector('[data-act="tiles-reset"]');
-    if (btn.getAttribute("data-act") === "tiles-reset") {
-      reorder(box, tiles.slice().sort((a, b) => a.dataset.pos - b.dataset.pos));
-      if (reset) reset.hidden = true;
-      return;
-    }
+  function shuffledDifferent(tiles) {
     const cur = tiles.map((t) => t.dataset.pos).join(",");
     let next = tiles;
     for (let t = 0; t < 20; t++) {
       next = U.shuffle(tiles);
       if (next.map((x) => x.dataset.pos).join(",") !== cur) break;
     }
-    reorder(box, next);
+    return next;
+  }
+
+  document.addEventListener("click", (e) => {
+    const btn = e.target.closest('[data-act="tiles-shuffle"], [data-act="tiles-dice"], [data-act="tiles-reset"]');
+    if (!btn) return;
+    const card = btn.closest(".prompt-card") || document;
+    const box = card.querySelector(".anagram");
+    if (!box) return;
+    const tiles = Array.from(box.children);
+    const reset = card.querySelector('[data-act="tiles-reset"]');
+    const act = btn.getAttribute("data-act");
+    if (act === "tiles-reset") {
+      layout(box, tiles.slice().sort((a, b) => a.dataset.pos - b.dataset.pos), false);
+      if (reset) reset.hidden = true;
+      return;
+    }
+    layout(box, shuffledDifferent(tiles), act === "tiles-dice");
     if (reset) reset.hidden = false;
   });
 
@@ -138,6 +186,7 @@
         "</div>" +
         '<div class="tile-tools">' +
         '<button type="button" class="chip-btn" data-act="tiles-shuffle">' + SHUFFLE_ICON + "Mischen</button>" +
+        '<button type="button" class="chip-btn" data-act="tiles-dice">' + DICE_ICON + "Würfeln</button>" +
         '<button type="button" class="chip-btn" data-act="tiles-reset" hidden>Original</button>' +
         "</div>",
       options,
